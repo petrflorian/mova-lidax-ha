@@ -312,8 +312,8 @@ class DreameMapMowerMapManager:
             object_name = None
             raw_map_data = None
             for prop in out:
-                value = prop[MAP_PARAMETER_VALUE]
-                if value != "":
+                value = prop.get(MAP_PARAMETER_VALUE)
+                if value not in (None, ""):
                     piid = prop["piid"]
                     if piid == PIID(DreameMowerProperty.OBJECT_NAME):
                         has_map = True
@@ -406,8 +406,8 @@ class DreameMapMowerMapManager:
             timestamp = None
 
             for prop in result[MAP_PARAMETER_OUT]:
-                value = prop[MAP_PARAMETER_VALUE]
-                if value != "":
+                value = prop.get(MAP_PARAMETER_VALUE)
+                if value not in (None, ""):
                     piid = prop["piid"]
                     if piid == PIID(DreameMowerProperty.OBJECT_NAME):
                         object_name = value
@@ -1007,8 +1007,8 @@ class DreameMapMowerMapManager:
         raw_map_data = None
 
         for prop in properties:
-            value = prop[MAP_PARAMETER_VALUE]
-            if value != "":
+            value = prop.get(MAP_PARAMETER_VALUE)
+            if value not in (None, ""):
                 piid = prop["piid"]
                 if piid == PIID(DreameMowerProperty.OBJECT_NAME):
                     has_map = True

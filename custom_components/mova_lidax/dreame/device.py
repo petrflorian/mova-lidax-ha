@@ -741,12 +741,12 @@ class DreameMowerDevice:
             # dock baseline so we can visually compare candidate x/y pairs in HA.
             self._lidax_dock_candidates = dict(next_previous_candidates)
         _LOGGER.debug(
-            "Decoded LiDAX live position from 1.4: x=%s y=%s a=%s track_points=%s candidates=%s",
+            "Decoded LiDAX live position from 1.4: x=%s y=%s a=%s track_points=%s packet_len=%s",
             position["x"],
             position["y"],
             position["a"],
             len(track_points),
-            position["candidates"],
+            len(value),
         )
         return changed
 
