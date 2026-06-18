@@ -395,13 +395,14 @@ class DreameMowerDevice:
                             else:
                                 self._handle_lidax_task_hint(value)
                                 self.schedule_update(1)
-                        _LOGGER.debug(
-                            "Unknown MQTT property change siid=%s piid=%s value=%s payload=%s",
-                            param.get("siid"),
-                            param.get("piid"),
-                            param.get("value"),
-                            param,
-                        )
+                        else:
+                            _LOGGER.debug(
+                                "Unknown MQTT property change siid=%s piid=%s value=%s payload=%s",
+                                param.get("siid"),
+                                param.get("piid"),
+                                param.get("value"),
+                                param,
+                            )
                 if len(map_params) and self._map_manager:
                     self._map_manager.handle_properties(map_params)
 

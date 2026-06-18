@@ -19,6 +19,9 @@ PLATFORMS = (
     Platform.SENSOR,
     Platform.SELECT,
     Platform.CAMERA,
+    Platform.BUTTON,
+    Platform.SWITCH,
+    Platform.TIME,
 )
 
 PANEL_URL_PATH = "mova-lidax"
