@@ -1,42 +1,61 @@
 # MOVA LiDAX 0.1 Production Checklist
 
-Checklist for build `0.1.4`.
+Checklist pro build `0.1.5`.
 
-## HACS Install
+## Doporučená Instalace Přes HACS
 
-1. Add this repository as a HACS custom repository:
+1. V HACS přidej custom repository:
 
 ```text
 https://github.com/petrflorian/mova-lidax-ha
 ```
 
-2. Category:
+2. Kategorie:
 
 ```text
 Integration
 ```
 
-3. Install `MOVA LiDAX`.
-4. Restart Home Assistant.
-5. Add `MOVA LiDAX` from `Settings -> Devices & services`.
-6. Use region `eu` and account type `mova`.
-7. Open `MOVA LiDAX` in the sidebar.
-
-## Manual Install
-
-Copy one folder into Home Assistant:
+3. Nainstaluj `MOVA LiDAX`.
+4. Restartuj Home Assistant.
+5. Přidej integraci v `Settings -> Devices & services -> Add integration -> MOVA LiDAX`.
+6. Přihlas MOVA účet:
 
 ```text
-custom_components/mova_lidax -> /config/custom_components/mova_lidax
+Region: eu
+Account type: mova
 ```
 
-Restart Home Assistant and add the integration.
+7. Otevři `MOVA LiDAX` v levém sidebaru.
 
-Do not copy or install a separate `dreame_mower` folder. The required transport is vendored inside `mova_lidax/dreame`.
+## Ruční Instalace
 
-## First Validation
+Ruční instalace je jen fallback. Kopíruje se jeden adresář:
 
-Check that these entities exist and are not broken:
+```text
+dist/mova-lidax-0.1.5/custom_components/mova_lidax -> /config/custom_components/mova_lidax
+```
+
+Potom restartuj Home Assistant a přidej integraci.
+
+Nekopíruj samostatný `dreame_mower`; od `0.1.2` je potřebný transport uvnitř `mova_lidax/dreame`.
+
+## Lokální Build
+
+```bash
+cd /Users/petr/Projects/mova
+./scripts/build-mova-lidax-release.sh
+```
+
+Výstup:
+
+```text
+/Users/petr/Projects/mova/dist/mova-lidax-0.1.5
+```
+
+## První Validace
+
+V `Developer tools -> States` zkontroluj základní entity:
 
 - `lawn_mower.lidax_ultra`
 - `select.lidax_ultra`
@@ -46,19 +65,25 @@ Check that these entities exist and are not broken:
 - `sensor.lidax_ultra_do_not_disturb`
 - `sensor.lidax_ultra_current_mowing_progress`
 - `sensor.lidax_ultra_mowing_history`
+- `camera.lidax_ultra_map`
 
-Entity IDs may differ if production HA already has similarly named entities. The built-in panel tries to find suffixed LiDAX entities automatically.
+Entity ID se může lišit, pokud v HA už existovaly staré entity se stejným názvem. Vestavěný panel hledá i suffixed LiDAX entity.
 
-## Expected UI
+## Očekávané UI
 
-The integration registers a `MOVA LiDAX` sidebar panel.
+Po úspěšném načtení integrace se v sidebaru objeví:
 
-No manual Lovelace YAML, dashboard copy step, or `configuration.yaml` change is required.
+```text
+MOVA LiDAX
+```
 
-## Known 0.1 Limits
+Není potřeba upravovat `configuration.yaml`, přidávat `lovelace:` sekci ani kopírovat dashboard YAML.
+
+## Známé Limity 0.1
 
 - Cloud only.
-- No production live position marker.
-- No video feed.
-- Schedule editing stays in MOVA app.
-- DND editing stays in MOVA app.
+- Live poloha sekačky a nedávná trasa v mapě závisí na cloud/MQTT pose telemetry `1.4`.
+- Při offline stavu nebo výpadku MQTT se live marker může dočasně zastavit.
+- Video feed není implementovaný.
+- Plánování a DND se zatím nastavují v aplikaci MOVA Home.
+- HA slouží pro monitoring, přepínání map, historii a základní akce.

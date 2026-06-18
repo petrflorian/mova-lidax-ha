@@ -182,6 +182,7 @@ class DreameMowerDevice:
         self._last_map_list_request: float = 0  # Last map list property requested time
         self._last_map_request: float = 0  # Last map request trigger time
         self._last_batch_map_refresh: float = 0  # Last LiDAX batch map config refresh time
+        self._last_pose_coverage_request: float = 0  # Last LiDAX live pose request time
         self._last_change: float = 0  # Last property change time
         self._last_update_failed: float = 0  # Last update failed time
         self._cleaning_history_update: float = 0  # Cleaning history update time
@@ -204,6 +205,8 @@ class DreameMowerDevice:
         self._restore_timeout = 15
         self._batch_selected_map_name: str | None = None
         self._lidax_live_position: dict[str, Any] | None = None
+        self._lidax_live_path: list[Path] = []
+        self._lidax_live_updated: float | None = None
         self._lidax_live_packet: list[int] | None = None
         self._lidax_position_offset: dict[str, float] | None = None
         self._lidax_previous_candidates: dict[int, int] | None = None
@@ -488,6 +491,68 @@ class DreameMowerDevice:
         return value[index] | (value[index + 1] << 8)
 
     @staticmethod
+    def _lidax_parse_pose_20bit(value: list[int], offset: int) -> tuple[int, int, float] | None:
+        """Parse LiDAX/Dreame mower pose from the 20-bit packed 1.4 payload."""
+        if offset + 5 >= len(value):
+            return None
+
+        b0 = value[offset]
+        b1 = value[offset + 1]
+        b2 = value[offset + 2]
+        b3 = value[offset + 3]
+        b4 = value[offset + 4]
+        b5 = value[offset + 5]
+
+        raw_x = ((b2 << 28) | (b1 << 20) | (b0 << 12)) & 0xFFFFFFFF
+        if raw_x & 0x80000000:
+            raw_x -= 0x100000000
+        raw_y = ((b4 << 24) | (b3 << 16) | (b2 << 8)) & 0xFFFFFFFF
+        if raw_y & 0x80000000:
+            raw_y -= 0x100000000
+
+        return (raw_x >> 12) * 10, (raw_y >> 12) * 10, b5 / 255.0 * 360.0
+
+    @staticmethod
+    def _lidax_parse_pose_track(
+        value: list[int],
+        offset: int,
+        length: int,
+        base_x: int,
+        base_y: int,
+    ) -> list[Path]:
+        """Parse track deltas from a LiDAX 1.4 trace chunk."""
+        if offset + length > len(value) or length < 7:
+            return []
+
+        points: list[Path] = []
+        for index in range((length - 3) // 4):
+            pair_offset = offset + 3 + index * 4
+            dx = struct.unpack_from("<h", bytes(value[pair_offset : pair_offset + 2]))[0]
+            dy = struct.unpack_from("<h", bytes(value[pair_offset + 2 : pair_offset + 4]))[0]
+            if abs(dx) > 32766 and abs(dy) > 32766:
+                continue
+            path_type = PathType.LINE if points else PathType.SWEEP
+            points.append(Path(base_x + dx * 10, base_y + dy * 10, path_type))
+        return points
+
+    @staticmethod
+    def _lidax_parse_pose_task(value: list[int], offset: int) -> dict[str, float | int] | None:
+        """Parse progress/task metrics embedded in LiDAX 1.4 payloads."""
+        if offset + 9 >= len(value):
+            return None
+
+        raw_percent = value[offset + 2] | (value[offset + 3] << 8)
+        total_area = value[offset + 4] | (value[offset + 5] << 8) | (value[offset + 6] << 16)
+        finished_area = value[offset + 7] | (value[offset + 8] << 8) | (value[offset + 9] << 16)
+        return {
+            "region_id": value[offset],
+            "task_id": value[offset + 1],
+            "mowing_progress": min(100.0, raw_percent / 100.0) if raw_percent else 0.0,
+            "mowing_target_area": total_area / 100.0 if total_area else 0.0,
+            "mowed_area": finished_area / 100.0 if finished_area else 0.0,
+        }
+
+    @staticmethod
     def _lidax_int16_be(value: list[int], index: int) -> int | None:
         if index + 1 >= len(value):
             return None
@@ -598,20 +663,30 @@ class DreameMowerDevice:
 
     def _handle_lidax_live_position_packet(self, value: list[int]) -> bool:
         """Decode LiDAX MQTT runtime position packet from siid=1 piid=4."""
-        if len(value) < 5:
+        if len(value) < 8:
             return False
 
-        # LiDAX runtime packet 1.4 carries stable world coordinates at the start of
-        # the frame. Earlier guesses based on mid-packet pairs produced placeholder
-        # values like 32767 and a frozen marker in HA.
-        x = self._lidax_int16(value, 1)
-        y = self._lidax_int16(value, 3)
-        x_repeat = self._lidax_int16(value, 14)
-        mowing_progress_raw = self._lidax_uint16(value, 24)
-        mowing_target_area_raw = self._lidax_uint24(value, 26)
-        mowing_area_raw = self._lidax_uint24(value, 29)
-        if x is None or y is None:
+        framed = value[0] == 0xCE and value[-1] == 0xCE
+        pose_offset = 1 if framed else 0
+        pose = self._lidax_parse_pose_20bit(value, pose_offset)
+        if pose is None:
             return False
+        x, y, angle = pose
+
+        track_points: list[Path] = []
+        task_data: dict[str, Any] = {}
+        if framed:
+            if len(value) == 33:
+                track_points.extend(self._lidax_parse_pose_track(value, 7, 15, x, y))
+                task_data.update(self._lidax_parse_pose_task(value, 22) or {})
+            elif len(value) == 44:
+                track_points.extend(self._lidax_parse_pose_track(value, 7, 15, x, y))
+                task_data.update(self._lidax_parse_pose_task(value, 22) or {})
+                track_points.extend(self._lidax_parse_pose_track(value, 32, 11, x, y))
+            elif len(value) == 22:
+                track_points.extend(self._lidax_parse_pose_track(value, 7, 15, x, y))
+        elif value[-1] == 0xCE:
+            task_data.update(self._lidax_parse_pose_task(value, 0) or {})
 
         candidates = self._lidax_packet_candidates(value)
         previous_candidates = self._lidax_previous_candidates or {}
@@ -634,21 +709,27 @@ class DreameMowerDevice:
         position = {
             "x": x,
             "y": y,
-            "a": value[24] if len(value) > 24 and isinstance(value[24], int) else None,
-            "x_repeat": x_repeat if isinstance(x_repeat, int) else None,
-            "mowing_progress": round(mowing_progress_raw / 100, 2)
-            if isinstance(mowing_progress_raw, int)
-            else None,
-            "mowing_target_area": round(mowing_target_area_raw / 100, 2)
-            if isinstance(mowing_target_area_raw, int)
-            else None,
-            "mowed_area": round(mowing_area_raw / 100, 2) if isinstance(mowing_area_raw, int) else None,
+            "a": angle,
+            "mowing_progress": task_data.get("mowing_progress"),
+            "mowing_target_area": task_data.get("mowing_target_area"),
+            "mowed_area": task_data.get("mowed_area"),
+            "region_id": task_data.get("region_id"),
+            "task_id": task_data.get("task_id"),
             "raw_packet": list(value),
             "candidates": candidates_with_delta,
         }
 
-        changed = position != self._lidax_live_position
+        live_path = self._lidax_live_path
+        if not live_path or live_path[-1].x != x or live_path[-1].y != y:
+            live_path.append(Path(x, y, PathType.LINE if live_path else PathType.SWEEP))
+        live_path.extend(track_points)
+        if len(live_path) > 2000:
+            self._lidax_live_path = live_path[-2000:]
+
+        changed = position != self._lidax_live_position or bool(track_points)
         self._lidax_live_position = position
+        if changed:
+            self._lidax_live_updated = time.time()
         self._lidax_live_packet = list(value)
         self._lidax_previous_candidates = next_previous_candidates
         if getattr(self.status, "docked", False):
@@ -660,13 +741,39 @@ class DreameMowerDevice:
             # dock baseline so we can visually compare candidate x/y pairs in HA.
             self._lidax_dock_candidates = dict(next_previous_candidates)
         _LOGGER.debug(
-            "Decoded LiDAX live position from MQTT 1.4: x=%s y=%s a=%s x_repeat=%s candidates=%s",
+            "Decoded LiDAX live position from 1.4: x=%s y=%s a=%s track_points=%s candidates=%s",
             position["x"],
             position["y"],
             position["a"],
-            position["x_repeat"],
+            len(track_points),
             position["candidates"],
         )
+        return changed
+
+    def _request_lidax_pose_coverage(self, force: bool = False) -> bool:
+        """Request LiDAX live pose/coverage property to keep live-map updates flowing."""
+        if not self.cloud_connected:
+            return False
+
+        now = time.time()
+        if not force and now - self._last_pose_coverage_request < 110:
+            return False
+        self._last_pose_coverage_request = now
+
+        try:
+            response = self._protocol.get_properties([{"siid": 1, "piid": 4}], retry_count=1)
+        except Exception:
+            _LOGGER.debug("Unable to request LiDAX pose coverage", exc_info=True)
+            return False
+
+        changed = False
+        if isinstance(response, list):
+            for item in response:
+                if not isinstance(item, dict):
+                    continue
+                value = item.get("value")
+                if item.get("code", 0) == 0 and isinstance(value, list):
+                    changed = self._handle_lidax_live_position_packet(value) or changed
         return changed
 
     def _refresh_batch_map_data(self, force: bool = False) -> bool:
@@ -2056,6 +2163,20 @@ class DreameMowerDevice:
                 render_map_data.pixel_type = render_map_data.combined_pixel_type
                 render_map_data.dimensions = render_map_data.combined_dimensions
 
+            if (
+                self._lidax_live_position
+                and not render_map_data.saved_map
+                and not render_map_data.recovery_map
+            ):
+                render_map_data.robot_position = Point(
+                    self._lidax_live_position["x"],
+                    self._lidax_live_position["y"],
+                    self._lidax_live_position.get("a"),
+                )
+                if self._lidax_live_path:
+                    render_map_data.path = copy.deepcopy(self._lidax_live_path)
+                render_map_data.last_updated = time.time()
+
             offset = render_map_data.dimensions.grid_size / (1 if self.capability.map_object_offset else 2)
             render_map_data.dimensions.left = render_map_data.dimensions.left - offset
             render_map_data.dimensions.top = render_map_data.dimensions.top + offset
@@ -2410,6 +2531,12 @@ class DreameMowerDevice:
 
         if self._map_manager and self.cloud_connected:
             self._refresh_batch_map_data()
+            if self.status.started or self.status.running:
+                if self._request_lidax_pose_coverage():
+                    self._property_changed()
+            elif self._lidax_live_path and self.status.docked:
+                self._lidax_live_path = []
+                self._lidax_live_updated = time.time()
 
         try:
             if self._protocol.dreame_cloud and (not self.device_connected or not self.cloud_connected):

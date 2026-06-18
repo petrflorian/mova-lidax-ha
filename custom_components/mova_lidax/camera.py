@@ -137,6 +137,7 @@ class MovaLidaxMapCamera(MovaLidaxEntity, Camera):
         self.access_tokens = collections.deque([], 2)
         self.async_update_token()
         self._last_updated: float | None = None
+        self._last_live_updated: float | None = None
         self._frame_id: int | None = None
         self._last_map_request = 0.0
         self._calibration_points: Any = None
@@ -180,10 +181,13 @@ class MovaLidaxMapCamera(MovaLidaxEntity, Camera):
 
         map_data = self._map_data
         if self._can_render(map_data) and self.available and (self.map_index > 0 or self.device.status.located):
+            live_updated = getattr(self.device, "_lidax_live_updated", None) if self.map_index == 0 else None
             if self._default_map or self._frame_id != map_data.frame_id:
                 self._frame_id = map_data.frame_id
                 if not self.device.status.active:
                     self.update()
+            elif live_updated != self._last_live_updated:
+                self.update()
         else:
             self.update()
 
@@ -231,16 +235,21 @@ class MovaLidaxMapCamera(MovaLidaxEntity, Camera):
         """Refresh rendered image when map data changed."""
         map_data = self._map_data
         if self._can_render(map_data) and self.available and (self.map_index > 0 or self.device.status.located):
+            live_updated = getattr(self.device, "_lidax_live_updated", None) if self.map_index == 0 else None
             if (
                 self.map_index == 0
                 and not self.entity_description.map_data_json
                 and map_data.last_updated != self._last_updated
+                and live_updated == self._last_live_updated
                 and not self._renderer.render_complete
             ):
                 LOGGER.debug("Waiting for MOVA map render to complete")
 
-            if self._renderer.render_complete and map_data.last_updated != self._last_updated:
+            if self._renderer.render_complete and (
+                map_data.last_updated != self._last_updated or live_updated != self._last_live_updated
+            ):
                 self._last_updated = map_data.last_updated
+                self._last_live_updated = live_updated
                 self._frame_id = map_data.frame_id
                 self._default_map = False
                 if map_data.timestamp_ms and not map_data.saved_map:
