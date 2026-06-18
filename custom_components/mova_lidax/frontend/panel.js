@@ -50,13 +50,30 @@ class MovaLidaxPanel extends HTMLElement {
     return this.attr(entityId, "friendly_name", entityId.replace(/^[^.]+\./, "").replaceAll("_", " "));
   }
 
+  cameraEntity() {
+    const cameras = this.entitiesBy("camera", () => true);
+    const usable = cameras.filter((entityId) => this.entity(entityId)?.state !== "unavailable");
+    const ranked = [
+      "camera.lidax_ultra_map_3",
+      "camera.lidax_ultra_map",
+      ...usable.filter((entityId) => entityId.includes("_saved_map")),
+      ...usable,
+      ...cameras,
+    ];
+    return ranked.find((entityId, index) => ranked.indexOf(entityId) === index && this.entity(entityId)) || null;
+  }
+
   call(domain, service, data = {}, target = {}) {
     this._hass.callService(domain, service, data, target);
   }
 
   cameraUrl(camera) {
-    const token = this.attr(camera, "access_token");
+    const entityPicture = this.attr(camera, "entity_picture");
     const cacheBust = encodeURIComponent(this.state(camera));
+    if (entityPicture) {
+      return `${entityPicture}${entityPicture.includes("?") ? "&" : "?"}cache=${cacheBust}`;
+    }
+    const token = this.attr(camera, "access_token");
     return `/api/camera_proxy/${camera}${token ? `?token=${token}&` : "?"}cache=${cacheBust}`;
   }
 
@@ -158,7 +175,7 @@ class MovaLidaxPanel extends HTMLElement {
     const mowedArea = this.entityId("sensor", "sensor.lidax_ultra_current_mowed_area", ["_current_mowed_area"]);
     const targetArea = this.entityId("sensor", "sensor.lidax_ultra_current_mowing_target_area", ["_current_mowing_target_area"]);
     const history = this.entityId("sensor", "sensor.lidax_ultra_mowing_history", ["_mowing_history"]);
-    const camera = this.entityId("camera", "camera.lidax_ultra_map", ["_map_3", "_map"]);
+    const camera = this.cameraEntity();
 
     const progressValue = Number.parseFloat(this.state(progress));
     const progressPercent = Number.isFinite(progressValue) ? Math.max(0, Math.min(progressValue, 100)) : 0;
@@ -329,8 +346,8 @@ class MovaLidaxPanel extends HTMLElement {
 
           <div class="card span-8">
             <h2 class="section-title">Mapa</h2>
-            ${this.entity(camera) ? `<img class="map-img" src="${this.cameraUrl(camera)}" alt="Mapa LiDAX">` : `<div class="empty">Mapová kamera zatím není dostupná.</div>`}
-            <div class="subtitle">${camera}</div>
+            ${camera ? `<img class="map-img" src="${this.cameraUrl(camera)}" alt="Mapa LiDAX">` : `<div class="empty">Mapová kamera zatím není dostupná.</div>`}
+            <div class="subtitle">${camera || "N/A"}</div>
           </div>
           <div class="card span-4">
             <h2 class="section-title">Ovládání</h2>

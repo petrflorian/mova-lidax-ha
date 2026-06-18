@@ -19,29 +19,19 @@ views:
           - entity: sensor.lidax_ultra_cloud_online
             name: Cloud
 
-      - type: conditional
-        conditions:
-          - entity: camera.lidax_ultra_map_3
-            state_not: unavailable
-        card:
-          type: picture-entity
-          title: Live mapa
-          entity: camera.lidax_ultra_map_3
-          camera_view: live
-          show_state: false
-          show_name: true
+      - type: picture-entity
+        title: Live mapa MOVA
+        entity: camera.lidax_ultra_map_3
+        camera_view: live
+        show_state: true
+        show_name: true
 
-      - type: conditional
-        conditions:
-          - entity: camera.lidax_ultra_map
-            state_not: unavailable
-        card:
-          type: picture-entity
-          title: Live mapa
-          entity: camera.lidax_ultra_map
-          camera_view: live
-          show_state: false
-          show_name: true
+      - type: picture-entity
+        title: Live mapa fallback
+        entity: camera.lidax_ultra_map
+        camera_view: live
+        show_state: true
+        show_name: true
 
       - type: entities
         title: Ovládání
