@@ -19,6 +19,20 @@ views:
           - entity: sensor.lidax_ultra_cloud_online
             name: Cloud
 
+      - type: picture-entity
+        title: Live mapa MOVA
+        entity: camera.lidax_ultra_map_3
+        camera_view: live
+        show_state: true
+        show_name: true
+
+      - type: picture-entity
+        title: Live mapa fallback
+        entity: camera.lidax_ultra_map
+        camera_view: live
+        show_state: true
+        show_name: true
+
       - type: entities
         title: Ovládání
         show_header_toggle: false
@@ -94,6 +108,42 @@ views:
                 entity_id: select.lidax_ultra
               data:
                 option: Spodni
+          - type: button
+            entity: button.lidax_ultra_locate
+            name: Locate
+            icon: mdi:map-marker-radius
+            tap_action:
+              action: call-service
+              service: button.press
+              target:
+                entity_id: button.lidax_ultra_locate
+          - type: button
+            entity: button.lidax_ultra_clear_warning
+            name: Clear warning
+            icon: mdi:alert-remove-outline
+            tap_action:
+              action: call-service
+              service: button.press
+              target:
+                entity_id: button.lidax_ultra_clear_warning
+          - type: button
+            entity: button.lidax_ultra_start_fast_mapping
+            name: Fast mapping
+            icon: mdi:map-plus
+            tap_action:
+              action: call-service
+              service: button.press
+              target:
+                entity_id: button.lidax_ultra_start_fast_mapping
+          - type: button
+            entity: button.lidax_ultra_start_mapping
+            name: Mapping
+            icon: mdi:map-marker-path
+            tap_action:
+              action: call-service
+              service: button.press
+              target:
+                entity_id: button.lidax_ultra_start_mapping
 
       - type: gauge
         entity: sensor.lidax_ultra_current_mowing_progress
@@ -164,6 +214,40 @@ views:
               entities:
                 - entity: sensor.lidax_ultra_current_map_schedule_2
                   name: Plán 2
+
+      - type: entities
+        title: Plány Horni
+        show_header_toggle: false
+        entities:
+          - entity: switch.lidax_ultra_horni_schedule_0_enabled
+            name: Plán 0 aktivní
+          - entity: time.lidax_ultra_horni_schedule_0_time
+            name: Plán 0 čas
+          - entity: switch.lidax_ultra_horni_schedule_1_enabled
+            name: Plán 1 aktivní
+          - entity: time.lidax_ultra_horni_schedule_1_time
+            name: Plán 1 čas
+          - entity: switch.lidax_ultra_horni_schedule_2_enabled
+            name: Plán 2 aktivní
+          - entity: time.lidax_ultra_horni_schedule_2_time
+            name: Plán 2 čas
+
+      - type: entities
+        title: Plány Spodni
+        show_header_toggle: false
+        entities:
+          - entity: switch.lidax_ultra_spodni_schedule_0_enabled
+            name: Plán 0 aktivní
+          - entity: time.lidax_ultra_spodni_schedule_0_time
+            name: Plán 0 čas
+          - entity: switch.lidax_ultra_spodni_schedule_1_enabled
+            name: Plán 1 aktivní
+          - entity: time.lidax_ultra_spodni_schedule_1_time
+            name: Plán 1 čas
+          - entity: switch.lidax_ultra_spodni_schedule_2_enabled
+            name: Plán 2 aktivní
+          - entity: time.lidax_ultra_spodni_schedule_2_time
+            name: Plán 2 čas
 
       - type: markdown
         title: Co už čteme
@@ -243,6 +327,12 @@ views:
             name: Uložené mapy
           - entity: sensor.lidax_ultra_map_names
             name: Názvy map
+          - entity: camera.lidax_ultra_map_3
+            name: Live mapa
+          - entity: camera.lidax_ultra_saved_map_1
+            name: Uložená mapa Horni
+          - entity: camera.lidax_ultra_saved_map_2
+            name: Uložená mapa Spodni
 
       - type: entities
         title: Nastavení a runtime
